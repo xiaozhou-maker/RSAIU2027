@@ -1,0 +1,31 @@
+model:
+  eupe_weights: ../assets/EUPE-ConvNeXt-B.pt
+  hubert_model_path: ../assets/hubert-base
+  freeze_hubert: true
+  checkpoint_image_blocks: true
+data:
+  dataset: Omni-RRSISD
+  data_root: ../data/Remote-ARS
+  audio_source: fixed_mixed
+  include_negative_samples: true
+train:
+  epochs: 30
+  batch_size: 12
+  workers: 4
+  seed: 2401
+  lr: 3.0e-05
+  weight_decay: 0.01
+  poly_power: 0.9
+  amp: true
+eval:
+  batch_size: 1
+  workers: 4
+  audio_shuffle_seed: 2401
+  report_audio_features: true
+loss:
+  ce_weight: 0.9
+  dice_weight: 0.1
+  class_weights:
+  - 0.9
+  - 1.1
+  dice_reduction: sum

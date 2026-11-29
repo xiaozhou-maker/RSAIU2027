@@ -1,10 +1,23 @@
-from pathlib import Path
 import math
 import torch
 from torch import nn
 from torch.nn import functional as F
 import open_clip
 from transformers import HubertConfig, HubertModel
+
+PROJECTION_KEYS = {"audio_projection.weight", "audio_projection.bias", "logit_scale"}
+
+
+def read_checkpoint(path):
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if "model" in state:
+        return state["model"]
+    if "head" in state:
+        return {f"audio_projection.{key}": value for key, value in state["head"].items()} | {
+            "logit_scale": state["logit_scale"],
+        }
+    return state
+
 
 class ProjectionHead(nn.Module):
     def __init__(self, cfg):
@@ -38,12 +51,3 @@ class RetrievalModel(nn.Module):
         lengths = self.audio_encoder._get_feat_extract_output_lengths(mask.sum(-1))
         valid = (torch.arange(hidden.shape[1], device=hidden.device)[None] < lengths[:, None]).unsqueeze(-1)
         return (hidden.float() * valid).sum(1) / lengths[:, None]
-
-    def load_retrieval_checkpoint(self, path):
-        state = torch.load(path, map_location='cpu', weights_only=False)
-        if 'model' in state: state = state['model']
-        elif 'head' in state:
-            state = {('audio_projection.' + k): v for k, v in state['head'].items()} | {'logit_scale': state['logit_scale']}
-        if set(state) <= {'audio_projection.weight', 'audio_projection.bias', 'logit_scale'}:
-            self.load_state_dict(state, strict=False)
-        else: self.load_state_dict(state, strict=True)

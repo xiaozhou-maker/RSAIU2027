@@ -21,6 +21,27 @@ def read_split(cfg, name):
 def read_manifest(cfg):
     return json.loads(Path(cfg['manifest']).read_text(encoding='utf-8'))
 
+
+def apply_noise_protocol(rows, split, path):
+    protocol = json.loads(path.read_text(encoding="utf-8"))["splits"].get(split)
+    if protocol is None or protocol["total"] != len(rows):
+        raise ValueError(f"Noise protocol {path} does not match the {split!r} split.")
+    positions = {Path(row["image_zip_path"]).stem: index for index, row in enumerate(rows)}
+    selected = {item["stem"] for item in protocol["selection"]}
+    if len(positions) != len(rows) or not selected <= positions.keys():
+        raise ValueError(f"Noise protocol {path} does not match the image IDs in {split!r}.")
+    if len(selected) != len(protocol["selection"]) or len(selected) != protocol["noisy"]:
+        raise ValueError(f"Unexpected noisy sample count in {path} for {split!r}.")
+    rows = rows.copy()
+    for stem in selected:
+        index = positions[stem]
+        row = rows[index]
+        if not row.get("noisy_wav_path"):
+            raise ValueError(f"Missing noisy WAV path for {stem!r} in {split!r}.")
+        rows[index] = dict(row, wav_path=row["noisy_wav_path"])
+    return rows
+
+
 def canonical_groups(rows):
     groups = []
     for shard in [0, 1]:

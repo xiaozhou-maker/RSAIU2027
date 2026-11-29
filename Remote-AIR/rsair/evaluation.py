@@ -6,14 +6,21 @@ from torch.utils.data import DataLoader
 from torch.nn import functional as F
 from PIL import Image
 from .common import setup, finish, barrier, atomic_json, atomic_save
-from .model import RetrievalModel
-from .data import read_manifest, read_split, evaluation_groups, AudioGroups
+from .model import PROJECTION_KEYS, RetrievalModel, read_checkpoint
+from .data import read_manifest, read_split, evaluation_groups, AudioGroups, apply_noise_protocol
 from .metrics import retrieval_metrics
 
-def evaluate(cfg, checkpoint, split, output, limit=None, raw_images=False):
+def evaluate(cfg, checkpoint, split, output, limit=None, raw_images=False, noise_protocol=None):
     rank,world,device=setup(cfg); rows=read_split(cfg,split)
+    if noise_protocol is not None:
+        rows = apply_noise_protocol(rows, split, noise_protocol)
     if limit: rows=rows[:limit]
-    model=RetrievalModel(cfg).to(device); model.load_retrieval_checkpoint(checkpoint); model.eval()
+    state = read_checkpoint(checkpoint)
+    projection_only = set(state) == PROJECTION_KEYS
+    model = RetrievalModel(cfg, pretrained=projection_only)
+    model.load_state_dict(state, strict=not projection_only)
+    del state
+    model.to(device).eval()
     groups=evaluation_groups(rows)
     local=[]
     for indices in groups[rank::world]: local.append([dict(rows[i],id=i) for i in indices])
@@ -43,6 +50,7 @@ def evaluate(cfg, checkpoint, split, output, limit=None, raw_images=False):
         dist.all_reduce(audio)
     if rank==0:
         scores=retrieval_metrics(image,audio); result=dict(split=split,samples=len(rows),candidates=len(rows),checkpoint=str(checkpoint),metrics=scores,mode=('raw unpacked images' if raw_images else 'canonical cached frozen image features')+' and raw audio; fixed original evaluation batches',smoke_subset=bool(limit))
+        result['audio_source'] = 'fixed_mixed' if noise_protocol is not None else 'clean'
         atomic_json(output,result); print(json.dumps(result,indent=2),flush=True)
         if not limit: atomic_save(Path(output).with_suffix('.features.pt'),dict(image=image.cpu(),audio=audio.cpu(),paths=[r['image_zip_path'] for r in rows]))
     barrier();finish()

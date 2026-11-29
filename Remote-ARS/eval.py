@@ -5,21 +5,21 @@ from pathlib import Path
 
 import torch
 
-from audio_res.runtime import Runtime, add_common_arguments, evaluate, load_config, make_loader, make_model
+from audio_res.runtime import PROJECT, Runtime, add_common_arguments, evaluate, load_config, make_loader, make_model
 
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate an Audio-RES checkpoint")
     add_common_arguments(parser)
-    parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--split", choices=("val", "test"), default="test")
+    parser.add_argument("--checkpoint", type=Path, default=PROJECT.parent / "assets/checkpoints/remote-ars.pt")
+    parser.add_argument("--split", choices=("val", "test"), default="val")
     parser.add_argument("--output", type=Path, help="Also write metrics as JSON")
     args = parser.parse_args()
 
     runtime = Runtime(args.device)
     try:
         checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
-        cfg = load_config(args, checkpoint["config"])
+        cfg = load_config(args, checkpoint.get("config"))
         options = cfg["eval"]
         for key in ("batch_size", "workers"):
             if getattr(args, key) is not None:

@@ -17,6 +17,11 @@ python -m pip install -r Remote-ARS/requirements.txt "huggingface_hub>=0.34"
 
 ```bash
 hf download RSAIUChallenge/RSAIU2027 --repo-type dataset --include "Remote-ARS/**" --local-dir data
+```
+
+Download the pretrained encoders for training from scratch.
+
+```bash
 hf download facebook/hubert-base-ls960 config.json preprocessor_config.json pytorch_model.bin --local-dir assets/hubert-base
 hf download facebook/EUPE-ConvNeXt-B EUPE-ConvNeXt-B.pt --local-dir assets
 ```
@@ -52,15 +57,22 @@ The training script saves `best.pth` by validation mIoU and saves `last.pth` for
 
 ## Evaluation
 
-From `Remote-ARS/`, evaluate the same checkpoint on clean WAVs and on the fixed 25% noisy selection.
+From the repository root, download the released checkpoint and HuBERT configuration for evaluation. The checkpoint already contains the encoder weights.
 
 ```bash
-CUDA_VISIBLE_DEVICES=0 python eval.py --config configs/baseline.yaml \
-  --checkpoint runs/baseline/best.pth --split val --audio-source clean \
+mkdir -p assets/checkpoints
+curl -fL https://www.modelscope.cn/models/JuneJayZ/RSAIU2027/resolve/master/remote-ars.pt \
+  -o assets/checkpoints/remote-ars.pt
+hf download facebook/hubert-base-ls960 config.json preprocessor_config.json --local-dir assets/hubert-base
+```
+
+From `Remote-ARS/`, evaluate the same checkpoint on clean WAVs and on the fixed 25% noisy selection. To evaluate a checkpoint from your own run, pass `--checkpoint runs/baseline/best.pth`.
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python eval.py --split val --audio-source clean \
   --output runs/baseline/val_clean.json
 
-CUDA_VISIBLE_DEVICES=0 python eval.py --config configs/baseline.yaml \
-  --checkpoint runs/baseline/best.pth --split val --audio-source fixed_mixed \
+CUDA_VISIBLE_DEVICES=0 python eval.py --split val --audio-source fixed_mixed \
   --output runs/baseline/val_fixed25.json
 ```
 
